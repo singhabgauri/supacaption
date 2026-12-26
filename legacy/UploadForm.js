@@ -2,46 +2,46 @@
 import { useState } from "react";
 
 export default function UploadForm() {
-  const [step, setStep] = useState(1);
-  const [transcript, setTranscript] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [videoUrl, setVideoUrl] = useState("");
-  const [selectedFile, setSelectedFile] = useState(null);
+  const [step, setStep] = useState(1);  //state to track the current step, initally set to1(upload), 2(processing), 3 (download)
+  const [transcript, setTranscript] = useState("");  //state to hold the transcription text
+  const [loading, setLoading] = useState(false); //boolean to change the button text 
+  const [videoUrl, setVideoUrl] = useState(""); //state to store the captioned video returned by burner url
+  const [selectedFile, setSelectedFile] = useState(null);    // State to hold the selected file
 
-  const BURNER_URL = process.env.NEXT_PUBLIC_BURNER_URL;
+  const BURNER_URL = process.env.NEXT_PUBLIC_BURNER_URL;  //gets the burner url from the env file, this is the url of the burner service that will burn the captions into the video
 
   const handleUpload = async (e) => {
-    e.preventDefault();
-    if (loading) return;
+    e.preventDefault();   //prevents normal form submission otherwise submitting an HTML form causes the browser to reload/navigate.
+    if (loading) return;  //to avoid multiple submissions while processing
 
-    const file = e.target.fileInput.files[0];
-    if (!file) return alert("Please select a file");
+    const file = e.target.fileInput.files[0];  //gets the file
+    if (!file) return alert("Please select a file"); //no file output
 
-    setStep(2);
-    setLoading(true);
+    setStep(2);  //after uplaod, changes to step 2, which is processing
+    setLoading(true);  //setloading to true button etxt can be chanfged sto processing
 
     try {
       // 1. Transcribe
-      const formData = new FormData();
-      formData.append("file", file);
+      const formData = new FormData(); //allows you to send multipart form data containing the actual file.
+      formData.append("file", file); 
 
-      const res = await fetch("/api/transcribe", { method: "POST", body: formData });
-      const data = await res.json();
+      const res = await fetch("/api/transcribe", { method: "POST", body: formData });   //sends to route.js
+      const data = await res.json(); //gets the transscription response from route.js
       console.log("Transcription response:", data);
 
-      setTranscript(data.text || "Error transcribing");
+      setTranscript(data.text || "Error transcribing"); //if there is no text, show error message
 
       // 2. Burn captions
-      if (data.srt) {
-        const burnForm = new FormData();
+      if (data.srt) {     //if transcription generated a set
+        const burnForm = new FormData();  //create a new form data 
         burnForm.append("video", file);
-        burnForm.append(
-          "srt",
+        burnForm.append(                                        // converts your SRT string into a file-like Blob.
+          "srt",                           
           new Blob([data.srt], { type: "text/plain" }),
           "subtitles.srt"
         );
 
-        const burnRes = await fetch(`${BURNER_URL}/burn`, {
+        const burnRes = await fetch(`${BURNER_URL}/burn`, {     //send the video to burner service
           method: "POST",
           body: burnForm,
         });
