@@ -71,6 +71,8 @@
 .stage .exitStage{position:absolute;right:16px;top:16px;opacity:.65}
 
 .tools h2{font-size:13px;font-weight:600;margin-bottom:9px}
+.noiseControl{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600}
+.noiseControl select{background:#262833;color:white;padding:8px;border-radius:6px;cursor:pointer}
 .tools .bar{padding:8px 0 17px;border-bottom:1px solid #343643}
 .tools .placement button{flex:1;padding-inline:7px}
 .tools .captionMode button{font-size:12px}

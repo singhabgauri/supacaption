@@ -30,6 +30,9 @@ export async function POST(request){
     cwd=await mkdtemp(path.join(tmpdir(),"supastudio-"));
     await writeFile(path.join(cwd,"source"),video.stream());
     if(action==="export"){
+      const noise=data.get("noise") ?? "off";
+      if(!["off","light","balanced","strong"].includes(noise))return failure("Unknown noise reduction level.");
+      if(noise!=="off")await writeFile(path.join(cwd,"noise.txt"),noise);
       const rows=JSON.parse(data.get("rows"));
       const ratio=Number(data.get("portrait"));
       if(ratio>0 && ratio<1) await writeFile(path.join(cwd,"portrait"),String(ratio));

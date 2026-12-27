@@ -61,6 +61,19 @@ def caption_rows(segments, audio):
     return rows
 
 
+def clean_audio(level):
+    cutoff, reduction, floor = {
+        "light": (65, 6, -42),
+        "balanced": (90, 12, -34),
+        "strong": (115, 20, -28),
+    }[level]
+    # afftdn delays the signal by 1200 samples at 48 kHz. Flush the tail
+    # and remove the delay once, after all the cuts have been joined.
+    return (f"aresample=48000,highpass=f={cutoff},apad=pad_len=1200,"
+            f"afftdn=nr={reduction}:nf={floor}:tn=1:gs=5,"
+            "atrim=start_sample=1200,asetpts=PTS-STARTPTS")
+
+
 def render():
     import av
     with av.open("source") as container:
@@ -97,9 +110,14 @@ def render():
         filters.append(f"[base][1:v]overlay=0:{offset}:eof_action=repeat[out]")
     else:
         filters.append("[joined]pad=ceil(iw/2)*2:ceil(ih/2)*2," + subtitle_filter + "[out]")
+    sound = "[sound]"
+    if audio and Path("noise.txt").exists():
+        level = Path("noise.txt").read_text().strip()
+        filters.append("[sound]" + clean_audio(level) + "[clean]")
+        sound = "[clean]"
     cmd += ["-filter_complex", ";".join(filters), "-map", "[out]"]
     if audio:
-        cmd += ["-map", "[sound]", "-c:a", "aac"]
+        cmd += ["-map", sound, "-c:a", "aac"]
     subprocess.run(cmd + ["-c:v", "libx264", "-threads", "3", "-preset", "veryfast",
                           "-pix_fmt", "yuv420p", "-movflags", "+faststart", "edited.mp4"], check=True)
 

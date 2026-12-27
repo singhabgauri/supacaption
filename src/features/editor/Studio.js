@@ -44,6 +44,7 @@ export default function Studio(){
   const [error,setError]=useState("");
   const [preview,setPreview]=useState(true);
   const [outputCache,setOutputCache]=useState(null);
+  const [noise,setNoise]=useState("off");
   const [ratio,setRatio]=useState(null);
   const portrait=ratio>0 && ratio<1;
   const [mode,setMode]=useState("words");
@@ -86,7 +87,7 @@ export default function Studio(){
     buildScenes(rows,ratio,mode,style):{scenes:[],subtitles:[]},[rows,ratio,mode,style]);
   const [viewOutput,setShowOutput]=useState(false);
   const [position,setPosition]=useState(defaultPosition);
-  const rendered=outputCache?.layout===layout && outputCache.position===position && outputCache.source===source
+  const rendered=outputCache?.layout===layout && outputCache.position===position && outputCache.source===source && outputCache.noise===noise
     ? outputCache.url : "";
   const showOutput=viewOutput && !!rendered;
   const [placing,setPlacing]=useState(false);
@@ -175,6 +176,7 @@ export default function Studio(){
     body.append("action",action);
     try{
       if(action==="export"){
+        body.append("noise",noise);
         body.append("rows",JSON.stringify(rows.map(({caption,start,end,cut})=>({caption,start,end,cut}))));
         await addOverlays(body,layout,rows,position,player.current);
       }
@@ -188,7 +190,7 @@ export default function Studio(){
         setPreview(true);
       }else{
         const url=URL.createObjectURL(await response.blob());
-        setOutputCache({url,layout,position,source});
+        setOutputCache({url,layout,position,source,noise});
         setShowOutput(true);
         if(saveFile)download(url);
       }
@@ -198,6 +200,7 @@ export default function Studio(){
   function pickVideo(file){
     setPickerRow(null); caret.current={}; setScope("all"); setSelected(0);setWord(0);
     setRatio(null);
+    setNoise("off");
     setPlacing(false);
     setPosition(defaultPosition);
     fileRef.current=file;
@@ -299,6 +302,18 @@ export default function Studio(){
       </aside>
       <aside className="tools" aria-label="Editing tools">
         <div className="bar"><span>Editing tools</span></div>
+        <label className="noiseControl">Noise reduction
+          <select aria-label="Noise reduction" disabled={!!job} value={noise}
+            onChange={e=>{backToEditor();setNoise(e.target.value)}}>
+            <option value="off">Off</option>
+            <option value="light">Light</option>
+            <option value="balanced">Balanced</option>
+            <option value="strong">Strong</option>
+          </select>
+        </label>
+        <p>{noise==="off"?"Reduce traffic rumble and steady machinery noise.":
+          "The editor plays original audio. Use Preview MP4 to hear noise reduction."}
+          {noise==="strong" && " Strong filtering can soften voices."}</p>
         <h2>Caption display</h2>
         <div className="captionMode" role="group" aria-label="Caption display">
           <button disabled={job==="export"} aria-pressed={mode==="words"} onClick={()=>setMode("words")}>Word by word</button>
