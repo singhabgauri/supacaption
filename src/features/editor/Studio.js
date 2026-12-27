@@ -236,40 +236,15 @@ export default function Studio(){
   return <main className="studio">
     <header><strong><b>◩</b> SupaStudio</strong>
       {picker("Open video","video/*",pickVideo)}
-      <button className="accent" disabled={!rows.some(r=>!r.cut)} onClick={save}>Save edited SRT ↓</button>
+      <button disabled={!rows.some(r=>!r.cut)} onClick={save}>Save SRT ↓</button>
       <button disabled={!canRender || showOutput} onClick={()=>processVideo("export")}>Preview MP4</button>
       <button className="accent" disabled={!canRender} onClick={()=>processVideo("export",true)}>Export MP4 ↓</button>
     </header>
     {job && <p role="status">{job==="export"?"Rendering edited MP4…":"Transcribing speech locally… You can play the video while you wait."}</p>}
     {error && <p role="alert">{error}</p>}
     <section>
-      <article>
+      <article aria-label="Transcript">
         <div className="bar"><span>Transcript</span>{picker("Import SRT",".srt",loadSrt,!duration)}</div>
-        <CaptionStyle value={applied} onChange={updateStyle} onReset={()=>updateStyle(null)} disabled={job==="export"} word={!!individual}>
-          <div className="scope">
-            <label>Apply to<select aria-label="Apply to" value={scope} onChange={e=>selectTarget(selected,wordIndex,e.target.value)}>
-              <option value="all">All captions</option>
-              <option disabled={!rows.length} value="caption">One caption</option>
-              <option disabled={!rows.length} value="word">One word</option>
-            </select></label>
-            {local && <label>Caption<select aria-label="Caption" value={selected} onChange={e=>selectTarget(+e.target.value,0,scope)}>
-              {rows.map((r,i)=><option key={i} value={i}>{i+1}. {r.caption.slice(0,42)}</option>)}
-            </select></label>}
-            {individual && <label>Word<select aria-label="Word" value={wordIndex} onChange={e=>selectTarget(selected,+e.target.value,scope)}>
-              {words.map((text,i)=><option key={i} value={i}>{i+1}. {text}</option>)}
-            </select></label>}
-            {local && <small>Reset restores inherited styling for this selection.</small>}
-          </div>
-        </CaptionStyle>
-        <div className="captionMode" role="group" aria-label="Caption display">
-          <button disabled={job==="export"} aria-pressed={mode==="words"} onClick={()=>setMode("words")}>Word by word</button>
-          <button disabled={job==="export"} aria-pressed={mode==="single"} onClick={()=>setMode("single")}>Single word</button>
-          <button disabled={job==="export"} aria-pressed={mode==="subtitles"} onClick={()=>setMode("subtitles")}>Movie subtitles</button>
-        </div>
-        <p>{mode==="subtitles" ? "Show each full phrase as soon as it starts." :
-            mode==="single" ? "Show only the current word. Timing is estimated when word timestamps are missing." :
-          rows.length && !rows.some(r=>r.tokens?.length) ? "Imported SRT files use their own cue timing." :
-          "Reveal words as they’re spoken."}</p>
         {!rows.length && <div className="hint"><b>01</b> Open a local video<br/><b>02</b> Wait for captions or import SRT<br/><b>03</b> Cut lines and play the edit</div>}
         {rows.map((r,i)=><div className={"cue "+(r.cut?"removed ":"")+(active===r?"current":"")} key={i}>
           <button onClick={()=>{backToEditor();if(r.cut)setPreview(false);player.current.currentTime=r.start}}>{clock(r.start)} ▶</button>
@@ -286,7 +261,7 @@ export default function Studio(){
           </div>}
         </div>)}
       </article>
-      <aside>
+      <aside className="viewer" aria-label="Video preview">
         <div className="bar"><span>{showOutput?"Final MP4 · "+name:name||"Preview"}</span>
           {showOutput ? <button onClick={backToEditor}>Back to editor</button> :
           <button onClick={()=>setPreview(!preview)}>{preview?"Edited":"Original"} ▾</button>}</div>
@@ -312,10 +287,6 @@ export default function Studio(){
         </div>
         {!showOutput && canRender && <div className="placement">
           <button onClick={()=>stage.current.requestFullscreen().catch(()=>setError("Fullscreen unavailable in this browser."))}>Fullscreen</button>
-          <button className={placing?"accent":""} onClick={()=>{player.current.pause();setPlacing(!placing)}}>
-            {placing?"Done":"Move captions"}
-          </button>
-          <button onClick={()=>setPosition(defaultPosition)}>Reset position</button>
         </div>}
         {placing && !showOutput && <p>Drag the box to place all captions. Use arrow keys for small adjustments.</p>}
         {showOutput ? <p>Export MP4 downloads this exact file. Editing the transcript or cuts resets this preview.</p> : <>
@@ -326,9 +297,45 @@ export default function Studio(){
         <p>Choose Preview MP4 to see the exact burned-in captions and cuts.</p>
         </>}
       </aside>
+      <aside className="tools" aria-label="Editing tools">
+        <div className="bar"><span>Editing tools</span></div>
+        <h2>Caption display</h2>
+        <div className="captionMode" role="group" aria-label="Caption display">
+          <button disabled={job==="export"} aria-pressed={mode==="words"} onClick={()=>setMode("words")}>Word by word</button>
+          <button disabled={job==="export"} aria-pressed={mode==="single"} onClick={()=>setMode("single")}>Single word</button>
+          <button disabled={job==="export"} aria-pressed={mode==="subtitles"} onClick={()=>setMode("subtitles")}>Movie subtitles</button>
+        </div>
+        <p>{mode==="subtitles" ? "Show each full phrase as soon as it starts." :
+            mode==="single" ? "Show only the current word. Timing is estimated when word timestamps are missing." :
+          rows.length && !rows.some(r=>r.tokens?.length) ? "Imported SRT files use their own cue timing." :
+          "Reveal words as they’re spoken."}</p>
+        {!showOutput && canRender && <div className="placement">
+          <button className={placing?"accent":""} onClick={()=>{player.current.pause();setPlacing(!placing)}}>
+            {placing?"Done":"Move captions"}
+          </button>
+          <button onClick={()=>setPosition(defaultPosition)}>Reset position</button>
+        </div>}
+        <CaptionStyle value={applied} onChange={updateStyle} onReset={()=>updateStyle(null)} disabled={job==="export"} word={!!individual}>
+          <div className="scope">
+            <label>Apply to<select aria-label="Apply to" value={scope} onChange={e=>selectTarget(selected,wordIndex,e.target.value)}>
+              <option value="all">All captions</option>
+              <option disabled={!rows.length} value="caption">One caption</option>
+              <option disabled={!rows.length} value="word">One word</option>
+            </select></label>
+            {local && <label>Caption<select aria-label="Caption" value={selected} onChange={e=>selectTarget(+e.target.value,0,scope)}>
+              {rows.map((r,i)=><option key={i} value={i}>{i+1}. {r.caption.slice(0,42)}</option>)}
+            </select></label>}
+            {individual && <label>Word<select aria-label="Word" value={wordIndex} onChange={e=>selectTarget(selected,+e.target.value,scope)}>
+              {words.map((text,i)=><option key={i} value={i}>{i+1}. {text}</option>)}
+            </select></label>}
+            {local && <small>Reset restores inherited styling for this selection.</small>}
+          </div>
+        </CaptionStyle>
+      </aside>
     </section>
   </main>
 }
+
 
 
 
