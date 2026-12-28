@@ -11,10 +11,18 @@ npm ci
 py -3.11 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r worker/requirements.txt
 .venv\Scripts\python.exe worker/setup_model.py
+.venv\Scripts\python.exe worker/setup_voice.py
 npm run dev -- --hostname 127.0.0.1 --port 3010
 ```
 
 Open http://127.0.0.1:3010. Initial setup downloads model weights and FFmpeg. The editor requires no API keys. Use only on localhost. The browser sends the video to the local Next.js server for each action. Temporary processing files are cleaned up after each request.
+
+## Voice isolation
+
+Run worker/setup_voice.py once with the project Python to download the
+[GTCRN model from sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speech-enhancement-models).
+Select Noise reduction → Voice isolation and wait for Processed audio. This mode enhances
+speech locally in mono and may reduce music or soften speech. Switch between Original audio and Processed audio to compare at the same timestamp. Export uses the selected noise reduction setting. The transcript and timestamps are unchanged.
 
 ## Editing
 

@@ -74,10 +74,40 @@ def clean_audio(level):
             "atrim=start_sample=1200,asetpts=PTS-STARTPTS")
 
 
+VOICE_FILTER = "highpass=f=100,volume=4dB,alimiter=limit=0.95:latency=1:level=0,aresample=48000"
+
+
+def isolate_voice():
+    sys.path.insert(0, str(root / "worker"))
+    from denoise import enhance
+    subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-i", "source", "-vn",
+                    "-af", "aresample=16000:async=1:first_pts=0,highpass=f=110",
+                    "-ac", "1", "voice-input.wav"], check=True)
+    enhance("voice-input.wav", "voice.wav", root / "models/gtcrn_simple.onnx")
+
+
+def listen():
+    # Copy video frames so the editor can seek on the original, uncut timeline.
+    level = Path("noise.txt").read_text().strip()
+    cmd = [ffmpeg, "-v", "error", "-nostdin", "-i", "source"]
+    if level == "voice":
+        isolate_voice()
+        cmd += ["-i", "voice.wav", "-map", "0:v:0", "-map", "1:a:0", "-af", VOICE_FILTER]
+    else:
+        cmd += ["-map", "0:v:0", "-map", "0:a:0", "-af",
+                "aresample=async=1:first_pts=0," + clean_audio(level)]
+    subprocess.run(cmd + ["-c:v", "copy", "-c:a", "aac", "edited.mp4"], check=True)
+
+
 def render():
     import av
     with av.open("source") as container:
         audio = bool(container.streams.audio)
+    level = Path("noise.txt").read_text().strip() if Path("noise.txt").exists() else "off"
+    isolate = audio and level == "voice"
+    if isolate:
+        isolate_voice()
+    audio_source = "1:a" if isolate else "0:a"
     cuts = json.loads(Path("cuts.json").read_text())
     intervals = []
     cursor = 0
@@ -93,7 +123,7 @@ def render():
         filters.append(f"[0:v]trim={span},setpts=PTS-STARTPTS[v{i}]")
         inputs += f"[v{i}]"
         if audio:
-            filters.append(f"[0:a]aresample=async=1:first_pts=0,atrim={span},asetpts=PTS-STARTPTS[a{i}]")
+            filters.append(f"[{audio_source}]aresample=async=1:first_pts=0,atrim={span},asetpts=PTS-STARTPTS[a{i}]")
             inputs += f"[a{i}]"
     filters.append(inputs + f"concat=n={len(intervals)}:v=1:a={int(audio)}[joined]" + ("[sound]" if audio else ""))
     style = "FontName=Arial,FontSize=22,Bold=1,Outline=2,Shadow=0,MarginV=38,Alignment=2"
@@ -103,16 +133,21 @@ def render():
     subtitle_filter = "ass=captions.ass" if Path("captions.ass").exists() else (
                    f"subtitles=captions.srt:force_style='{style}'")
     cmd = [ffmpeg, "-nostdin", "-v", "error", "-i", "source"]
+    if isolate:
+        cmd += ["-i", "voice.wav"]
     if Path("layers.ffconcat").exists():
         offset = int(Path("offset").read_text())
         cmd += ["-f", "concat", "-safe", "0", "-i", "layers.ffconcat"]
         filters.append("[joined]pad=ceil(iw/2)*2:ceil(ih/2)*2[base]")
-        filters.append(f"[base][1:v]overlay=0:{offset}:eof_action=repeat[out]")
+        layer = 2 if isolate else 1
+        filters.append(f"[base][{layer}:v]overlay=0:{offset}:eof_action=repeat[out]")
     else:
         filters.append("[joined]pad=ceil(iw/2)*2:ceil(ih/2)*2," + subtitle_filter + "[out]")
     sound = "[sound]"
-    if audio and Path("noise.txt").exists():
-        level = Path("noise.txt").read_text().strip()
+    if isolate:
+        filters.append("[sound]" + VOICE_FILTER + "[clean]")
+        sound = "[clean]"
+    elif audio and level != "off":
         filters.append("[sound]" + clean_audio(level) + "[clean]")
         sound = "[clean]"
     cmd += ["-filter_complex", ";".join(filters), "-map", "[out]"]
@@ -123,7 +158,7 @@ def render():
 
 
 if __name__ == "__main__":
-    {"transcribe": transcribe, "export": render}[sys.argv[1]]()
+    {"transcribe": transcribe, "export": render, "listen": listen}[sys.argv[1]]()
 
 
 

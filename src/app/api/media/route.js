@@ -25,14 +25,18 @@ export async function POST(request){
     const data=await request.formData();
     const video=data.get("video");
     const action=data.get("action");
-    if(!(video instanceof File) || !video.size || !["transcribe","export"].includes(action))
+    if(!(video instanceof File) || !video.size || !["transcribe","export","listen"].includes(action))
       return failure("Select a video first.");
     cwd=await mkdtemp(path.join(tmpdir(),"supastudio-"));
     await writeFile(path.join(cwd,"source"),video.stream());
-    if(action==="export"){
+    if(action==="export" || action==="listen"){
       const noise=data.get("noise") ?? "off";
-      if(!["off","light","balanced","strong"].includes(noise))return failure("Unknown noise reduction level.");
+      if(!["off","light","balanced","strong","voice"].includes(noise))return failure("Unknown noise reduction level.");
+      if(noise==="voice" && !existsSync(path.resolve("models/gtcrn_simple.onnx")))
+        return failure("Voice isolation needs a one-time download. Run worker/setup_voice.py with the project Python.");
       if(noise!=="off")await writeFile(path.join(cwd,"noise.txt"),noise);
+    }
+    if(action==="export"){
       const rows=JSON.parse(data.get("rows"));
       const ratio=Number(data.get("portrait"));
       if(ratio>0 && ratio<1) await writeFile(path.join(cwd,"portrait"),String(ratio));

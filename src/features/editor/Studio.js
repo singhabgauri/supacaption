@@ -45,6 +45,38 @@ export default function Studio(){
   const [preview,setPreview]=useState(true);
   const [outputCache,setOutputCache]=useState(null);
   const [noise,setNoise]=useState("off");
+  const [cleanSource,setCleanSource]=useState("");
+  const [compareOriginal,setCompareOriginal]=useState(false);
+  const resume=useRef(null);
+  useEffect(()=>()=>{if(cleanSource)URL.revokeObjectURL(cleanSource)},[cleanSource]);
+  function rememberPlayback(){
+    const video=player.current;
+    if(!video)return;
+    resume.current={time:video.currentTime,play:!video.paused};
+    video.pause();
+  }
+  async function changeNoise(level){
+    backToEditor();
+    setError("");
+    if(level==="off"){
+      if(!compareOriginal)rememberPlayback();
+      setCleanSource("");setCompareOriginal(false);setNoise(level);
+      return;
+    }
+    const body=new FormData();
+    body.append("video",fileRef.current);
+    body.append("action","listen");
+    body.append("noise",level);
+    setJob("listen");
+    try{
+      const response=await fetch("/api/media",{method:"POST",body});
+      if(!response.ok)throw Error((await response.json()).error);
+      const url=URL.createObjectURL(await response.blob());
+      rememberPlayback();
+      setCleanSource(url);setCompareOriginal(false);setNoise(level);
+    }catch(e){setError(e.message)}
+    finally{setJob("")}
+  }
   const [ratio,setRatio]=useState(null);
   const portrait=ratio>0 && ratio<1;
   const [mode,setMode]=useState("words");
@@ -201,6 +233,7 @@ export default function Studio(){
     setPickerRow(null); caret.current={}; setScope("all"); setSelected(0);setWord(0);
     setRatio(null);
     setNoise("off");
+    setCleanSource("");setCompareOriginal(false);resume.current=null;
     setPlacing(false);
     setPosition(defaultPosition);
     fileRef.current=file;
@@ -243,7 +276,7 @@ export default function Studio(){
       <button disabled={!canRender || showOutput} onClick={()=>processVideo("export")}>Preview MP4</button>
       <button className="accent" disabled={!canRender} onClick={()=>processVideo("export",true)}>Export MP4 ↓</button>
     </header>
-    {job && <p role="status">{job==="export"?"Rendering edited MP4…":"Transcribing speech locally… You can play the video while you wait."}</p>}
+    {job && <p role="status">{job==="export"?"Rendering edited MP4…":job==="listen"?"Preparing processed audio…":"Transcribing speech locally… You can play the video while you wait."}</p>}
     {error && <p role="alert">{error}</p>}
     <section>
       <article aria-label="Transcript">
@@ -280,9 +313,20 @@ export default function Studio(){
               const a=i*Math.PI/6,r=style.stroke/100;
               return Math.cos(a)*r+"em "+Math.sin(a)*r+"em 0 "+style.outline;
             }).join(","):"none"
-          }} controlsList="nofullscreen" hidden={showOutput} key={source} ref={player} src={source} controls={!placing} playsInline
-            onLoadedMetadata={({target:v})=>{setDuration(v.duration);setRatio(v.videoWidth/v.videoHeight)}}
-            onError={()=>setError("Cannot play this file. Try an H.264 MP4.")}/> :
+          }} controlsList="nofullscreen" hidden={showOutput} key={source} ref={player} src={cleanSource && !compareOriginal ? cleanSource : source} controls={!placing} playsInline
+            onLoadedMetadata={({target:v})=>{
+              setDuration(v.duration);setRatio(v.videoWidth/v.videoHeight);
+              const saved=resume.current;
+              resume.current=null;
+              if(saved){
+                v.currentTime=Math.min(v.duration,saved.time);
+                if(saved.play)v.play().catch(()=>{});
+              }
+            }}
+            onError={()=>{
+              if(cleanSource && !compareOriginal)setCompareOriginal(true);
+              setError("Cannot play this file. Try an H.264 MP4.");
+            }}/> :
             <div><b>▶</b><h1>Cut video by editing text.</h1><p>Your files stay on this device.</p>{picker("Choose a video","video/*",pickVideo)}</div>}
           {!showOutput && visible && <CaptionBox time={time} cue={visible} position={position} move={setPosition} editing={placing}/>}
         </div>
@@ -303,17 +347,25 @@ export default function Studio(){
       <aside className="tools" aria-label="Editing tools">
         <div className="bar"><span>Editing tools</span></div>
         <label className="noiseControl">Noise reduction
-          <select aria-label="Noise reduction" disabled={!!job} value={noise}
-            onChange={e=>{backToEditor();setNoise(e.target.value)}}>
+          <select aria-label="Noise reduction" disabled={!!job || !source} value={noise}
+            onChange={e=>changeNoise(e.target.value)}>
             <option value="off">Off</option>
             <option value="light">Light</option>
             <option value="balanced">Balanced</option>
             <option value="strong">Strong</option>
+            <option value="voice">Voice isolation</option>
           </select>
         </label>
-        <p>{noise==="off"?"Reduce traffic rumble and steady machinery noise.":
-          "The editor plays original audio. Use Preview MP4 to hear noise reduction."}
-          {noise==="strong" && " Strong filtering can soften voices."}</p>
+        {cleanSource && !showOutput && <div className="captionMode" style={{gridTemplateColumns:"1fr 1fr"}} role="group" aria-label="Compare audio">
+          {[true,false].map(original=><button key={String(original)} disabled={!!job} aria-pressed={compareOriginal===original}
+            onClick={()=>{if(original!==compareOriginal){rememberPlayback();setCompareOriginal(original)}}}>
+            {original?"Original audio":"Processed audio"}
+          </button>)}
+        </div>}
+        <p>{job==="listen"?"Preparing audio. The current track stays active until ready.":noise==="off"?"Try Voice isolation for speech with distracting background sounds.":
+          compareOriginal && !showOutput?"Listening to original audio. Export uses processed audio.":"Processed audio is active in playback and export."}
+          {noise==="strong" && " Strong filtering can soften voices."}
+          {noise==="voice" && " Local AI isolates speech in mono. Music and other sounds may be suppressed."}</p>
         <h2>Caption display</h2>
         <div className="captionMode" role="group" aria-label="Caption display">
           <button disabled={job==="export"} aria-pressed={mode==="words"} onClick={()=>setMode("words")}>Word by word</button>
